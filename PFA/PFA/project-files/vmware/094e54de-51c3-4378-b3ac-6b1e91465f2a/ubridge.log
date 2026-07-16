@@ -1,0 +1,22 @@
+uBridge version 0.9.16 running with Npcap version 1.88, based on libpcap version 1.10.6 (64-bit time_t)
+Hypervisor TCP control server started (IP localhost port 62845).
+Ethernet interface \Device\NPF_{9F74E4E2-516A-4597-8B9C-5B92451467A6}
+UDP tunnel connecting from local port 10004 to IPv4 addresss 192.168.237.128 on port 20006
+Source NIO listener thread for ethernet0.vnet has started
+Destination NIO listener thread for ethernet0.vnet has started
+Ethernet interface \Device\NPF_{1747EB60-7F9C-4581-9719-3B5C0D6D0AED}
+UDP tunnel connecting from local port 10005 to IPv4 addresss 127.0.0.1 on port 10006
+Source NIO listener thread for ethernet1.vnet has started
+Destination NIO listener thread for ethernet1.vnet has started
+Ethernet interface \Device\NPF_{836B6DF0-36AA-49F8-98FE-E82923BA20F1}
+UDP tunnel connecting from local port 10007 to IPv4 addresss 192.168.237.128 on port 20007
+Source NIO listener thread for ethernet2.vnet has started
+Destination NIO listener thread for ethernet2.vnet has started
+Ethernet interface \Device\NPF_{12506148-CB27-4FF9-B81D-C0910E36EB19}
+UDP tunnel connecting from local port 10016 to IPv4 addresss 192.168.237.128 on port 20032
+Source NIO listener thread for ethernet3.vnet has started
+Destination NIO listener thread for ethernet3.vnet has started
+Ethernet interface \Device\NPF_{739F50D3-CA0D-4308-A6AC-D6B9E5903EB6}
+UDP tunnel connecting from local port 10015 to IPv4 addresss 192.168.237.128 on port 20025
+Source NIO listener thread for ethernet4.vnet has started
+Destination NIO listener thread for ethernet4.vnet has started

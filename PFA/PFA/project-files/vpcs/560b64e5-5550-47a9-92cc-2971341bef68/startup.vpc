@@ -1,0 +1,234 @@
+
+!
+! Last configuration change at 09:20:21 UTC Thu Jul 2 2026
+!
+version 15.1
+service timestamps debug datetime msec
+service timestamps log datetime msec
+no service password-encryption
+service compress-config
+!
+hostname Distribution-1
+!
+boot-start-marker
+boot-end-marker
+!
+!
+logging discriminator EXCESS severity drops 6 msg-body drops EXCESSCOLL 
+logging buffered 50000
+logging console discriminator EXCESS
+!
+no aaa new-model
+no ip icmp rate-limit unreachable
+!
+ip cef
+!
+!
+no ip domain-lookup
+no ipv6 cef
+ipv6 multicast rpf use-bgp
+!
+!
+!
+!
+!
+!
+!
+!
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+spanning-tree vlan 10,20,50 priority 4096
+spanning-tree vlan 30,40 priority 8192
+!
+!
+!
+!
+vlan internal allocation policy ascending
+!
+ip tcp synwait-time 5
+! 
+!
+!
+!
+!
+!
+!
+!
+!
+interface Ethernet0/0
+ description "Lien routC) vers pfSense-Master"
+ no switchport
+ ip address 10.0.0.9 255.255.255.252
+!
+interface Ethernet0/1
+ description "Lien routC) vers pfSense-Slave"
+ no switchport
+ ip address 10.0.0.17 255.255.255.252
+!
+interface Ethernet0/2
+ description "Lien Coeur OSPF vers Distribution-2"
+ no switchport
+ ip address 10.0.0.1 255.255.255.252
+ ip ospf 10 area 0
+!
+interface Ethernet0/3
+ description "Trunk principal vers Access-1"
+ switchport trunk encapsulation dot1q
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50
+ switchport mode trunk
+ duplex auto
+!
+interface Ethernet1/0
+ description "Trunk croise vers Access-2"
+ switchport trunk encapsulation dot1q
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50
+ switchport mode trunk
+ duplex auto
+!
+interface Ethernet1/1
+ duplex auto
+!
+interface Ethernet1/2
+ duplex auto
+!
+interface Ethernet1/3
+ duplex auto
+!
+interface Ethernet2/0
+ duplex auto
+!
+interface Ethernet2/1
+ duplex auto
+!
+interface Ethernet2/2
+ duplex auto
+!
+interface Ethernet2/3
+ duplex auto
+!
+interface Ethernet3/0
+ duplex auto
+!
+interface Ethernet3/1
+ duplex auto
+!
+interface Ethernet3/2
+ duplex auto
+!
+interface Ethernet3/3
+ duplex auto
+!
+interface Vlan1
+ no ip address
+ shutdown
+!
+interface Vlan10
+ description "SVI Servers - Distribution-1"
+ ip address 192.168.10.253 255.255.255.0
+ ip helper-address 192.168.10.10
+ vrrp 10 ip 192.168.10.254
+ vrrp 10 priority 150
+!
+interface Vlan20
+ description "SVI Production - Distribution-1"
+ ip address 192.168.20.253 255.255.255.0
+ ip access-group ACL_PRODUCTION in
+ ip helper-address 192.168.10.10
+ vrrp 20 ip 192.168.20.254
+ vrrp 20 priority 150
+!
+interface Vlan30
+ description "SVI Sales - Distribution-1"
+ ip address 192.168.30.253 255.255.255.0
+ ip access-group ACL_SALES in
+ ip helper-address 192.168.10.10
+ vrrp 30 ip 192.168.30.254
+!
+interface Vlan40
+ description "SVI Direction - Distribution-1"
+ ip address 192.168.40.253 255.255.255.0
+ ip access-group ACL_DIRECTION in
+ ip helper-address 192.168.10.10
+ vrrp 40 ip 192.168.40.254
+!
+interface Vlan50
+ description "SVI Admins - Distribution-1"
+ ip address 192.168.50.253 255.255.255.0
+ ip helper-address 192.168.10.10
+ vrrp 50 ip 192.168.50.254
+ vrrp 50 priority 150
+!
+router ospf 10
+ router-id 1.1.1.1
+ passive-interface Vlan10
+ passive-interface Vlan20
+ passive-interface Vlan30
+ passive-interface Vlan40
+ passive-interface Vlan50
+ network 10.0.0.0 0.0.0.3 area 0
+ network 10.0.0.8 0.0.0.3 area 0
+ network 10.0.0.16 0.0.0.3 area 0
+ network 192.168.10.0 0.0.0.255 area 0
+ network 192.168.20.0 0.0.0.255 area 0
+ network 192.168.30.0 0.0.0.255 area 0
+ network 192.168.40.0 0.0.0.255 area 0
+ network 192.168.50.0 0.0.0.255 area 0
+ default-information originate
+!
+!
+no ip http server
+!
+!
+ip access-list extended ACL_DIRECTION
+ deny   tcp 192.168.40.0 0.0.0.255 host 192.168.10.253 eq 22
+ deny   tcp 192.168.40.0 0.0.0.255 host 192.168.10.252 eq 22
+ deny   ip 192.168.40.0 0.0.0.255 host 10.0.0.9 log
+ deny   ip 192.168.40.0 0.0.0.255 host 10.0.0.17 log
+ deny   ip 192.168.40.0 0.0.0.255 host 10.0.0.13 log
+ deny   ip 192.168.40.0 0.0.0.255 host 10.0.0.21 log
+ permit ip 192.168.40.0 0.0.0.255 192.168.10.0 0.0.0.255
+ permit ip 192.168.40.0 0.0.0.255 192.168.20.0 0.0.0.255
+ deny   ip 192.168.40.0 0.0.0.255 192.168.30.0 0.0.0.255 log
+ deny   ip 192.168.40.0 0.0.0.255 192.168.50.0 0.0.0.255 log
+ permit ip 192.168.40.0 0.0.0.255 any
+ip access-list extended ACL_PRODUCTION
+ permit tcp 192.168.20.0 0.0.0.255 host 192.168.10.20 eq 8080
+ permit tcp 192.168.20.0 0.0.0.255 host 192.168.10.20 eq 3306
+ permit udp 192.168.20.0 0.0.0.255 host 192.168.10.10 eq domain
+ permit tcp 192.168.20.0 0.0.0.255 host 192.168.10.10 eq domain
+ deny   ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 log
+ deny   ip 192.168.20.0 0.0.0.255 192.168.30.0 0.0.0.255 log
+ deny   ip 192.168.20.0 0.0.0.255 192.168.40.0 0.0.0.255 log
+ deny   ip 192.168.20.0 0.0.0.255 192.168.50.0 0.0.0.255 log
+ permit ip 192.168.20.0 0.0.0.255 any
+ip access-list extended ACL_SALES
+ permit tcp 192.168.30.0 0.0.0.255 host 192.168.10.200 eq www
+ permit tcp 192.168.30.0 0.0.0.255 host 192.168.10.200 eq 443
+ permit udp 192.168.30.0 0.0.0.255 host 192.168.10.10 eq domain
+ permit tcp 192.168.30.0 0.0.0.255 host 192.168.10.10 eq domain
+ deny   ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255 log
+ deny   ip 192.168.30.0 0.0.0.255 192.168.20.0 0.0.0.255 log
+ deny   ip 192.168.30.0 0.0.0.255 192.168.40.0 0.0.0.255 log
+ deny   ip 192.168.30.0 0.0.0.255 192.168.50.0 0.0.0.255 log
+ permit ip 192.168.30.0 0.0.0.255 any
+!
+!
+!
+!
+control-plane
+!
+!
+line con 0
+ exec-timeout 0 0
+ privilege level 15
+ logging synchronous
+line aux 0
+ exec-timeout 0 0
+ privilege level 15
+ logging synchronous
+line vty 0 4
+ login
+!
+end

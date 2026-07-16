@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Architecture Réseau Entreprise v2 — Sécurisée</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Exo+2:wght@300;400;600;700&display=swap');
+
+  :root {
+    --bg:        #0a0e1a;
+    --bg2:       #0f1525;
+    --grid:      #1a2035;
+    --wan:       #e74c3c;
+    --dmz:       #f39c12;
+    --lan:       #27ae60;
+    --vlan10:    #8e44ad;
+    --vlan20:    #2980b9;
+    --vlan30:    #16a085;
+    --vlan40:    #d35400;
+    --vlan99:    #7f8c8d;
+    --vpn:       #2471a3;
+    --fw:        #c0392b;
+    --text:      #cdd6f4;
+    --muted:     #6272a4;
+    --accent:    #89dceb;
+    --white:     #ffffff;
+    --glow-g:    rgba(39,174,96,0.25);
+    --glow-o:    rgba(243,156,18,0.25);
+    --glow-r:    rgba(231,76,60,0.25);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Animated grid background ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(26,32,53,0.6) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(26,32,53,0.6) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper {
+    position: relative; z-index: 1;
+    padding: 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  /* ── Header ── */
+  header {
+    text-align: center;
+    margin-bottom: 28px;
+    padding: 20px;
+    border: 1px solid var(--grid);
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(15,21,37,0.9), rgba(10,14,26,0.95));
+    position: relative;
+    overflow: hidden;
+  }
+  header::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--wan), var(--dmz), var(--lan), var(--vpn));
+  }
+  header h1 {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 1.9rem;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--white);
+    text-transform: uppercase;
+  }
+  header p {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: 6px;
+    letter-spacing: 2px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(39,174,96,0.15);
+    border: 1px solid var(--lan);
+    color: var(--lan);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    padding: 3px 10px;
+    border-radius: 20px;
+    margin-top: 8px;
+    letter-spacing: 1px;
+  }
+
+  /* ── Main grid ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  /* ── Topo diagram ── */
+  .topo-card {
+    background: var(--bg2);
+    border: 1px solid var(--grid);
+    border-radius: 12px;
+    padding: 28px 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .topo-card::after {
+    content: 'TOPOLOGIE RÉSEAU v2.0';
+    position: absolute;
+    top: 12px; right: 16px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 2px;
+  }
+
+  /* ── SVG Diagram ── */
+  svg { width: 100%; height: auto; display: block; }
+
+  /* ── Zone boxes ── */
+  .zone {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-dasharray: 6 3;
+    rx: 10;
+  }
+  .zone-dmz   { stroke: var(--dmz); fill: rgba(243,156,18,0.04); }
+  .zone-v10   { stroke: var(--vlan10); fill: rgba(142,68,173,0.04); }
+  .zone-v20   { stroke: var(--vlan20); fill: rgba(41,128,185,0.04); }
+  .zone-v30   { stroke: var(--vlan30); fill: rgba(22,160,133,0.04); }
+  .zone-v40   { stroke: var(--vlan40); fill: rgba(211,84,0,0.04); }
+  .zone-v99   { stroke: var(--vlan99); fill: rgba(127,140,141,0.04); }
+  .zone-vpn   { stroke: var(--vpn);   fill: rgba(36,113,163,0.06); }
+
+  /* ── Node boxes ── */
+  .node rect  { rx: 6; }
+  .node-pf    > rect { fill: rgba(192,57,43,0.2); stroke: var(--fw); stroke-width: 1.5; }
+  .node-sw    > rect { fill: rgba(41,128,185,0.2); stroke: #3498db; stroke-width: 1.5; }
+  .node-srv   > rect { fill: rgba(22,160,133,0.15); stroke: var(--vlan30); stroke-width: 1; }
+  .node-win   > rect { fill: rgba(0,120,215,0.2);  stroke: #0078d7; stroke-width: 1; }
+  .node-db    > rect { fill: rgba(243,156,18,0.15); stroke: #f1c40f; stroke-width: 1; }
+  .node-zabbix > rect { fill: rgba(155,89,182,0.2); stroke: #9b59b6; stroke-width: 1; }
+  .node-pc    > rect { fill: rgba(127,140,141,0.15); stroke: var(--muted); stroke-width: 1; }
+  .node-dmz   > rect { fill: rgba(243,156,18,0.15); stroke: var(--dmz); stroke-width: 1; }
+  .node-inet  > rect { fill: rgba(10,14,26,0.8);  stroke: #555e7a; stroke-width: 1.5; }
+  .node-vpnc  > rect { fill: rgba(36,113,163,0.2); stroke: var(--vpn); stroke-width: 1; }
+
+  text { font-family: 'Exo 2', sans-serif; fill: var(--text); }
+  .t-label   { font-size: 11px; font-weight: 600; }
+  .t-ip      { font-family: 'Share Tech Mono', monospace; font-size: 9px; fill: var(--muted); }
+  .t-zone    { font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+  .t-zone-dmz  { fill: var(--dmz); }
+  .t-zone-v10  { fill: var(--vlan10); }
+  .t-zone-v20  { fill: var(--vlan20); }
+  .t-zone-v30  { fill: var(--vlan30); }
+  .t-zone-v40  { fill: var(--vlan40); }
+  .t-zone-v99  { fill: var(--vlan99); }
+  .t-zone-vpn  { fill: var(--vpn); }
+  .t-white   { fill: #fff; }
+  .t-accent  { fill: var(--accent); font-family: 'Share Tech Mono', monospace; }
+
+  /* ── Connectors ── */
+  .link { fill: none; stroke-width: 1.8; }
+  .link-wan  { stroke: var(--wan); }
+  .link-dmz  { stroke: var(--dmz); stroke-dasharray: 5 3; }
+  .link-lan  { stroke: var(--lan); }
+  .link-vlan { stroke: #3d5a7a; }
+  .link-vpn  { stroke: var(--vpn); stroke-dasharray: 6 3; }
+  .link-mgmt { stroke: var(--vlan99); stroke-dasharray: 3 3; }
+  .link-trunk { stroke: #3d5a7a; stroke-width: 3; }
+
+  /* Link labels */
+  .link-tag {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 8px;
+    fill: var(--muted);
+  }
+
+  /* ── Bottom panels ── */
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 16px;
+  }
+  @media(max-width: 900px) { .panels { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--bg2);
+    border: 1px solid var(--grid);
+    border-radius: 10px;
+    padding: 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px; height: 100%;
+  }
+  .panel-fw::before  { background: var(--fw); }
+  .panel-ip::before  { background: var(--lan); }
+  .panel-sup::before { background: #9b59b6; }
+  .panel-imp::before { background: var(--dmz); }
+
+  .panel h3 {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--grid);
+  }
+  .panel-fw h3  { color: var(--fw); }
+  .panel-ip h3  { color: var(--lan); }
+  .panel-sup h3 { color: #9b59b6; }
+  .panel-imp h3 { color: var(--dmz); }
+
+  /* ── Table ── */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.75rem;
+  }
+  th {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 1px;
+    color: var(--muted);
+    text-transform: uppercase;
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--grid);
+  }
+  td {
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(26,32,53,0.8);
+    vertical-align: middle;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .allow { color: #2ecc71; }
+  .deny  { color: #e74c3c; }
+  .vname { font-weight: 600; }
+  .v10c { color: var(--vlan10); }
+  .v20c { color: var(--vlan20); }
+  .v30c { color: var(--vlan30); }
+  .v40c { color: var(--vlan40); }
+  .v99c { color: var(--vlan99); }
+  .vpnc { color: var(--vpn); }
+  .dmzc { color: var(--dmz); }
+
+  /* ── Improvement badges ── */
+  .improvements {
+    background: var(--bg2);
+    border: 1px solid var(--grid);
+    border-radius: 10px;
+    padding: 18px;
+    margin-top: 16px;
+  }
+  .improvements h3 {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+  .imp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 10px;
+  }
+  .imp-item {
+    background: rgba(10,14,26,0.6);
+    border: 1px solid var(--grid);
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .imp-icon {
+    font-size: 1.2rem;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .imp-text strong {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--white);
+    display: block;
+    margin-bottom: 3px;
+  }
+  .imp-text span {
+    font-size: 0.7rem;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+
+  /* ── Pulse animation on pfSense ── */
+  @keyframes pulse-fw {
+    0%,100% { opacity: 1; }
+    50%      { opacity: 0.6; }
+  }
+  .fw-pulse { animation: pulse-fw 2.5s ease-in-out infinite; }
+
+  /* ── Animated data flow dots ── */
+  .flow-dot {
+    r: 3;
+    fill: var(--lan);
+    opacity: 0.8;
+  }
+  @keyframes flow1 {
+    0%   { offset-distance: 0%; opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- Header -->
+  <header>
+    <h1>Architecture Réseau d'Entreprise Virtualisée</h1>
+    <p>CONCEPTION · DÉPLOIEMENT · SÉCURISATION — GNS3 + pfSense + Cisco L3</p>
+    <div class="badge">▲ VERSION 2.0 — AMÉLIORÉE &nbsp;|&nbsp; SÉCURITÉ & GESTION DES RISQUES</div>
+  </header>
+
+  <!-- Topology Diagram -->
+  <div class="topo-card">
+    <svg viewBox="0 0 1200 820" xmlns="http://www.w3.org/2000/svg">
+
+      <!-- ══════════════════════════════════════════
+           ZONE BACKGROUNDS
+      ═══════════════════════════════════════════ -->
+
+      <!-- DMZ zone -->
+      <rect class="zone zone-dmz" x="18" y="260" width="200" height="160" rx="10"/>
+      <text class="t-zone t-zone-dmz" x="28" y="277">DMZ</text>
+
+      <!-- VLAN99 MGMT zone (top right) -->
+      <rect class="zone zone-v99" x="980" y="118" width="210" height="70" rx="8"/>
+      <text class="t-zone t-zone-v99" x="990" y="134">VLAN99 · MGMT</text>
+
+      <!-- VPN zone -->
+      <rect class="zone zone-vpn" x="980" y="220" width="210" height="80" rx="8"/>
+      <text class="t-zone t-zone-vpn" x="990" y="237">VPN — OpenVPN</text>
+
+      <!-- VLAN10 -->
+      <rect class="zone zone-v10" x="18"  y="470" width="190" height="140" rx="10"/>
+      <text class="t-zone t-zone-v10" x="28" y="487">VLAN 10 · ADMIN</text>
+
+      <!-- VLAN20 -->
+      <rect class="zone zone-v20" x="225" y="470" width="190" height="140" rx="10"/>
+      <text class="t-zone t-zone-v20" x="235" y="487">VLAN 20 · USERS</text>
+
+      <!-- VLAN30 -->
+      <rect class="zone zone-v30" x="432" y="430" width="370" height="185" rx="10"/>
+      <text class="t-zone t-zone-v30" x="442" y="447">VLAN 30 · SERVERS</text>
+
+      <!-- VLAN40 -->
+      <rect class="zone zone-v40" x="820" y="470" width="190" height="140" rx="10"/>
+      <text class="t-zone t-zone-v40" x="830" y="487">VLAN 40 · GUESTS</text>
+
+      <!-- ══════════════════════════════════════════
+           NODES
+      ═══════════════════════════════════════════ -->
+
+      <!-- INTERNET -->
+      <g class="node node-inet" transform="translate(540,18)">
+        <rect x="-60" y="-16" width="120" height="36" rx="6"/>
+        <text class="t-label t-white" x="0" y="-1" text-anchor="middle">☁  INTERNET</text>
+        <text class="t-ip" x="0" y="12" text-anchor="middle">WAN simulé</text>
+      </g>
+
+      <!-- pfSense -->
+      <g class="node node-pf fw-pulse" transform="translate(540,130)">
+        <rect x="-88" y="-30" width="176" height="62" rx="8"/>
+        <text class="t-label t-white" x="0" y="-10" text-anchor="middle" font-size="13" font-weight="700">🔥 pfSense</text>
+        <text class="t-ip" x="0" y="6" text-anchor="middle">Firewall · NAT · VPN · 802.1Q Trunk</text>
+        <text class="t-ip" x="0" y="18" text-anchor="middle">WAN: 203.0.113.2/30</text>
+      </g>
+
+      <!-- pfSense interface labels -->
+      <text class="t-ip" x="275" y="138" fill="#f39c12" font-size="8">DMZ: 192.168.50.1/24</text>
+      <text class="t-ip" x="275" y="149" fill="#27ae60" font-size="8">LAN trunk 802.1Q →</text>
+      <text class="t-ip" x="275" y="160" fill="#2471a3" font-size="8">VPN: 10.8.0.1/24</text>
+
+      <!-- Switch L3 Cisco -->
+      <g class="node node-sw" transform="translate(540,340)">
+        <rect x="-75" y="-26" width="150" height="56" rx="8"/>
+        <text class="t-label t-white" x="0" y="-7" text-anchor="middle">⬡ Switch L3</text>
+        <text class="t-ip" x="0" y="8" text-anchor="middle">Cisco — VLANs + SVI</text>
+        <text class="t-ip" x="0" y="20" text-anchor="middle">ACL inter-VLAN</text>
+      </g>
+
+      <!-- ── DMZ Nodes ── -->
+      <!-- Apache DMZ -->
+      <g class="node node-dmz" transform="translate(65,310)">
+        <rect x="-48" y="-22" width="96" height="52" rx="5"/>
+        <text class="t-label" x="0" y="-6" text-anchor="middle" font-size="10" fill="#f39c12">🌐 Apache</text>
+        <text class="t-ip" x="0" y="8" text-anchor="middle">Public Web</text>
+        <text class="t-ip" x="0" y="19" text-anchor="middle">192.168.50.10</text>
+      </g>
+      <!-- Tomcat DMZ -->
+      <g class="node node-dmz" transform="translate(175,310)">
+        <rect x="-48" y="-22" width="96" height="52" rx="5"/>
+        <text class="t-label" x="0" y="-6" text-anchor="middle" font-size="10" fill="#f39c12">🐱 Tomcat</text>
+        <text class="t-ip" x="0" y="8" text-anchor="middle">App Java</text>
+        <text class="t-ip" x="0" y="19" text-anchor="middle">192.168.50.20</text>
+      </g>
+
+      <!-- ── VLAN99 MGMT ── -->
+      <g class="node node-pc" transform="translate(1060,148)">
+        <rect x="-60" y="-16" width="120" height="36" rx="5"/>
+        <text class="t-label" x="0" y="-2" text-anchor="middle" font-size="9" fill="#95a5a6">⚙ Admin Console</text>
+        <text class="t-ip" x="0" y="10" text-anchor="middle">192.168.99.10</text>
+      </g>
+
+      <!-- ── VPN Clients ── -->
+      <g class="node node-vpnc" transform="translate(1085,262)">
+        <rect x="-80" y="-20" width="160" height="44" rx="5"/>
+        <text class="t-label" x="0" y="-4" text-anchor="middle" font-size="10" fill="#5dade2">🔒 VPN Clients</text>
+        <text class="t-ip" x="0" y="10" text-anchor="middle">OpenVPN 10.8.0.0/24</text>
+      </g>
+
+      <!-- ── VLAN10 ADMIN ── -->
+      <g class="node node-pc" transform="translate(65,530)">
+        <rect x="-44" y="-18" width="88" height="44" rx="5"/>
+        <text class="t-label" x="0" y="-4" text-anchor="middle" font-size="9" fill="#9b59b6">💻 PC Admin 1</text>
+        <text class="t-ip" x="0" y="8" text-anchor="middle">192.168.10.10</text>
+      </g>
+      <g class="node node-pc" transform="translate(165,530)">
+        <rect x="-44" y="-18" width="88" height="44" rx="5"/>
+        <text class="t-label" x="0" y="-4" text-anchor="middle" font-size="9" fill="#9b59b6">💻 PC Admin 2</text>
+        <text class="t-ip" x="0" y="8" text-anchor="middle">192.168.10.11</text>
+      </g>
+      <!-- VLAN10 label badge -->
+      <text class="t-ip" x="113" y="590" text-anchor="middle" fill="#8e44ad" font-size="8">SVI: 192.168.10.1</text>
+
+      <!-- ── VLAN20 USERS ── -->
+      <g class="node node-pc" transform="translate(272,530)">
+        <rect x="-44" y="-18" width="88" height="44" rx="5"/>
+        <text class="t-label" x="0" y="-4" text-anchor="middle" font-size="9" fill="#5dade2">🖥 PC User 1</text>
+        <text class="t-ip" x="0" y="8" text-anchor="middle">192.168.20.10</text>
+      </g>
+      <g class="node node-pc" transform="translate(372,530)">
+        <rect x="-44" y="-18" width="88" height="44" rx="5"/>
+        <text class="t-label" x="0" y="-4" text-anchor="middle" font-size="9" fill="#5dade2">🖥 PC User 2</text>
+        <text class="t-ip" x="0" y="8" text-anchor="middle">192.168.20.11</text>
+      </g>
+      <text class="t-ip" x="322" y="590" text-anchor="middle" fill="#2980b9" font-size="8">SVI: 192.168.20.1</text>
+
+      <!-- ── VLAN30 SERVERS ── -->
+      <!-- AD/DNS Windows -->
+      <g class="node node-win" transform="translate(480,505)">
+        <rect x="-48" y="-24" width="96" height="54" rx="5"/>
+        <text class="t-label" x="0" y="-9" text-anchor="middle" font-size="9" fill="#5dade2">🪟 AD / DNS</text>
+        <text class="t-ip" x="0" y="4" text-anchor="middle">Windows Server</text>
+        <text class="t-ip" x="0" y="16" text-anchor="middle">192.168.30.10</text>
+      </g>
+      <!-- MySQL -->
+      <g class="node node-db" transform="translate(590,505)">
+        <rect x="-48" y="-24" width="96" height="54" rx="5"/>
+        <text class="t-label" x="0" y="-9" text-anchor="middle" font-size="9" fill="#f1c40f">🗄 MySQL</text>
+        <text class="t-ip" x="0" y="4" text-anchor="middle">DB Interne</text>
+        <text class="t-ip" x="0" y="16" text-anchor="middle">192.168.30.20</text>
+      </g>
+      <!-- Apache Interne -->
+      <g class="node node-srv" transform="translate(700,505)">
+        <rect x="-48" y="-24" width="96" height="54" rx="5"/>
+        <text class="t-label" x="0" y="-9" text-anchor="middle" font-size="9" fill="#1abc9c">🌐 Apache</text>
+        <text class="t-ip" x="0" y="4" text-anchor="middle">App Interne</text>
+        <text class="t-ip" x="0" y="16" text-anchor="middle">192.168.30.30</text>
+      </g>
+      <!-- Zabbix / Grafana — NEW -->
+      <g class="node node-zabbix" transform="translate(795,505)">
+        <rect x="-52" y="-24" width="104" height="54" rx="5"/>
+        <text class="t-label" x="0" y="-9" text-anchor="middle" font-size="9" fill="#bb8fce">📊 Zabbix</text>
+        <text class="t-ip" x="0" y="4" text-anchor="middle">+ Grafana</text>
+        <text class="t-ip" x="0" y="16" text-anchor="middle">192.168.30.40</text>
+      </g>
+      <text class="t-ip" x="620" y="600" text-anchor="middle" fill="#16a085" font-size="8">SVI: 192.168.30.1</text>
+
+      <!-- ── VLAN40 GUESTS ── -->
+      <g class="node node-pc" transform="translate(870,530)">
+        <rect x="-44" y="-18" width="88" height="44" rx="5"/>
+        <text class="t-label" x="0" y="-4" text-anchor="middle" font-size="9" fill="#d35400">📱 Guest PC</text>
+        <text class="t-ip" x="0" y="8" text-anchor="middle">192.168.40.10</text>
+      </g>
+      <g class="node node-pc" transform="translate(965,530)">
+        <rect x="-44" y="-18" width="88" height="44" rx="5"/>
+        <text class="t-label" x="0" y="-4" text-anchor="middle" font-size="9" fill="#d35400">📱 Guest Mobile</text>
+        <text class="t-ip" x="0" y="8" text-anchor="middle">192.168.40.11</text>
+      </g>
+      <text class="t-ip" x="917" y="590" text-anchor="middle" fill="#d35400" font-size="8">SVI: 192.168.40.1 · ISOLÉ</text>
+
+      <!-- ══════════════════════════════════════════
+           CONNECTORS / LINKS
+      ═══════════════════════════════════════════ -->
+
+      <!-- Internet → pfSense WAN -->
+      <line class="link link-wan" x1="540" y1="36" x2="540" y2="100"/>
+      <text class="link-tag" x="545" y="72">WAN 203.0.113.2/30</text>
+
+      <!-- pfSense → DMZ (orange, separate interface) -->
+      <path class="link link-dmz" d="M 452,148 C 300,148 200,200 120,260"/>
+      <text class="link-tag" x="310" y="195" fill="#f39c12">192.168.50.1/24</text>
+
+      <!-- pfSense → Switch L3 trunk 802.1Q -->
+      <line class="link link-trunk link-lan" x1="540" y1="162" x2="540" y2="314"/>
+      <text class="link-tag" x="545" y="240" fill="#27ae60">LAN Trunk 802.1Q</text>
+      <text class="link-tag" x="545" y="250" fill="#27ae60">sub-interfaces VLAN</text>
+
+      <!-- pfSense → VPN -->
+      <path class="link link-vpn" d="M 628,130 Q 900,100 1005,255"/>
+      <text class="link-tag" x="820" y="155" fill="#2471a3">VPN 10.8.0.1/24</text>
+
+      <!-- pfSense → VLAN99 MGMT (dashed) -->
+      <path class="link link-mgmt" d="M 628,118 Q 860,80 1000,148"/>
+      <text class="link-tag" x="800" y="100" fill="#7f8c8d">MGMT 192.168.99.1/24</text>
+
+      <!-- DMZ nodes → DMZ zone links -->
+      <line class="link link-dmz" x1="65" y1="288" x2="65" y2="310" stroke-dasharray="none" stroke-width="1"/>
+      <line class="link link-dmz" x1="175" y1="288" x2="175" y2="310" stroke-dasharray="none" stroke-width="1"/>
+
+      <!-- Switch → VLAN10 -->
+      <path class="link link-vlan" d="M 480,354 Q 290,400 113,470"/>
+
+      <!-- Switch → VLAN20 -->
+      <path class="link link-vlan" d="M 500,362 Q 370,410 320,470"/>
+
+      <!-- Switch → VLAN30 -->
+      <line class="link link-vlan" x1="540" y1="366" x2="618" y2="430"/>
+
+      <!-- Switch → VLAN40 -->
+      <path class="link link-vlan" d="M 595,352 Q 750,400 917,470"/>
+
+      <!-- VLAN30 servers internal links -->
+      <line class="link link-vlan" x1="480" y1="481" x2="480" y2="460" stroke-width="1"/>
+      <line class="link link-vlan" x1="590" y1="481" x2="590" y2="460" stroke-width="1"/>
+      <line class="link link-vlan" x1="700" y1="481" x2="700" y2="460" stroke-width="1"/>
+      <line class="link link-vlan" x1="795" y1="481" x2="795" y2="460" stroke-width="1"/>
+
+      <!-- Zabbix SNMP to pfSense (dotted) -->
+      <path class="link link-mgmt" d="M 795,481 Q 795,420 540,340" stroke-dasharray="3 4"/>
+      <text class="link-tag" x="700" y="400" fill="#9b59b6">SNMP</text>
+
+      <!-- Syslog pfSense → Zabbix (dotted) -->
+      <path class="link" d="M 795,481 Q 900,300 628,162" stroke="#9b59b6" stroke-width="1" stroke-dasharray="4 4" fill="none"/>
+      <text class="link-tag" x="840" y="310" fill="#9b59b6">Syslog</text>
+
+      <!-- ══════════════════════════════════════════
+           FIREWALL RULE ANNOTATIONS
+      ═══════════════════════════════════════════ -->
+      <!-- Rule block on DMZ path -->
+      <rect x="230" y="170" width="140" height="42" rx="4" fill="rgba(192,57,43,0.12)" stroke="var(--fw)" stroke-width="0.8"/>
+      <text font-family="'Share Tech Mono',monospace" font-size="7.5" fill="#e74c3c" x="238" y="184">🛡 RÈGLE FIREWALL</text>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#e67e22" x="238" y="196">DMZ→LAN : DENY ALL</text>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#2ecc71" x="238" y="207">LAN→DMZ 80/443 : ALLOW</text>
+
+      <!-- Rule block on Guest path -->
+      <rect x="740" y="405" width="140" height="32" rx="4" fill="rgba(192,57,43,0.12)" stroke="var(--fw)" stroke-width="0.8"/>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#e74c3c" x="748" y="420">GUEST→LAN : DENY ALL</text>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#2ecc71" x="748" y="430">GUEST→WAN 80/443 : ALLOW</text>
+
+      <!-- VPN access note -->
+      <rect x="865" y="290" width="138" height="32" rx="4" fill="rgba(36,113,163,0.12)" stroke="var(--vpn)" stroke-width="0.8"/>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#5dade2" x="873" y="306">VPN→SERVERS : ALLOW</text>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#5dade2" x="873" y="317">VPN→GUEST : DENY</text>
+
+      <!-- MGMT note -->
+      <rect x="840" y="68" width="140" height="26" rx="4" fill="rgba(127,140,141,0.10)" stroke="var(--vlan99)" stroke-width="0.8"/>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#95a5a6" x="848" y="79">SSH Cisco/pfSense → 99.x</text>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#95a5a6" x="848" y="90">Accès ADMIN only</text>
+
+      <!-- 802.1Q label on trunk -->
+      <rect x="553" y="230" width="88" height="18" rx="3" fill="rgba(39,174,96,0.1)" stroke="rgba(39,174,96,0.4)" stroke-width="0.8"/>
+      <text font-family="'Share Tech Mono',monospace" font-size="7.5" fill="#27ae60" x="557" y="243">802.1Q SUB-IFACE</text>
+
+      <!-- New tag on Zabbix -->
+      <rect x="750" y="458" width="36" height="14" rx="3" fill="rgba(155,89,182,0.4)" stroke="#9b59b6" stroke-width="0.8"/>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#fff" x="754" y="468">NEW</text>
+
+      <!-- New tag on VLAN99 -->
+      <rect x="980" y="138" width="36" height="14" rx="3" fill="rgba(127,140,141,0.4)" stroke="#7f8c8d" stroke-width="0.8"/>
+      <text font-family="'Share Tech Mono',monospace" font-size="7" fill="#fff" x="984" y="148">NEW</text>
+
+    </svg>
+  </div>
+
+  <!-- Bottom Panels -->
+  <div class="panels">
+
+    <!-- Firewall Rules -->
+    <div class="panel panel-fw">
+      <h3>🛡 Politique Firewall pfSense — Deny by Default</h3>
+      <table>
+        <tr>
+          <th>Source</th><th>Destination</th><th>Port</th><th>Action</th><th>Justification</th>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#d35400"></span><span class="v40c vname">GUEST</span></td>
+          <td>LAN / SERVERS</td><td>Any</td>
+          <td class="deny">✗ DENY</td>
+          <td>Isolation totale invités</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#d35400"></span><span class="v40c vname">GUEST</span></td>
+          <td>WAN (Internet)</td><td>80, 443</td>
+          <td class="allow">✓ ALLOW</td>
+          <td>Navigation web uniquement</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#f39c12"></span><span class="dmzc vname">DMZ</span></td>
+          <td>LAN / VLAN30</td><td>Any</td>
+          <td class="deny">✗ DENY</td>
+          <td>Serveurs publics isolés du LAN</td>
+        </tr>
+        <tr>
+          <td>ANY</td>
+          <td><span class="dmzc vname">DMZ</span></td><td>80, 443</td>
+          <td class="allow">✓ ALLOW</td>
+          <td>Accès public Apache/Tomcat</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#2980b9"></span><span class="v20c vname">USERS</span></td>
+          <td><span class="v30c vname">SERVERS</span></td><td>80, 443, 3306</td>
+          <td class="allow">✓ ALLOW</td>
+          <td>Accès services internes</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#8e44ad"></span><span class="v10c vname">ADMIN</span></td>
+          <td>ALL</td><td>Any</td>
+          <td class="allow">✓ ALLOW</td>
+          <td>Administration totale</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#2471a3"></span><span class="vpnc vname">VPN</span></td>
+          <td><span class="v30c vname">SERVERS</span></td><td>80, 443</td>
+          <td class="allow">✓ ALLOW</td>
+          <td>Accès distant sécurisé</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#2471a3"></span><span class="vpnc vname">VPN</span></td>
+          <td><span class="v40c vname">GUEST</span></td><td>Any</td>
+          <td class="deny">✗ DENY</td>
+          <td>VPN ne peut pas atteindre GUEST</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#7f8c8d"></span><span class="v99c vname">MGMT</span></td>
+          <td>pfSense, Switch</td><td>22, 443</td>
+          <td class="allow">✓ ALLOW</td>
+          <td>Admin réseau VLAN dédié</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- IP Table -->
+    <div class="panel panel-ip">
+      <h3>📋 Plan d'Adressage IP Complet</h3>
+      <table>
+        <tr>
+          <th>Réseau</th><th>VLAN</th><th>Sous-réseau</th><th>Passerelle (SVI)</th><th>Rôle</th>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#8e44ad"></span>ADMIN</td>
+          <td class="v10c">10</td><td>192.168.10.0/24</td><td>192.168.10.1</td><td>Équipe IT</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#2980b9"></span>USERS</td>
+          <td class="v20c">20</td><td>192.168.20.0/24</td><td>192.168.20.1</td><td>Employés</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#16a085"></span>SERVERS</td>
+          <td class="v30c">30</td><td>192.168.30.0/24</td><td>192.168.30.1</td><td>Services internes</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#d35400"></span>GUESTS</td>
+          <td class="v40c">40</td><td>192.168.40.0/24</td><td>192.168.40.1</td><td>Invités isolés</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#f39c12"></span>DMZ</td>
+          <td>—</td><td>192.168.50.0/24</td><td>192.168.50.1</td><td>Services publics</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#7f8c8d"></span>MGMT</td>
+          <td class="v99c">99</td><td>192.168.99.0/24</td><td>192.168.99.1</td><td>Admin réseau ★NEW</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#2471a3"></span>VPN</td>
+          <td>—</td><td>10.8.0.0/24</td><td>10.8.0.1</td><td>Clients distants</td>
+        </tr>
+        <tr>
+          <td><span class="dot" style="background:#e74c3c"></span>WAN</td>
+          <td>—</td><td>203.0.113.0/30</td><td>203.0.113.1</td><td>Internet simulé</td>
+        </tr>
+      </table>
+
+      <div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--grid);">
+        <p style="font-family:'Share Tech Mono',monospace; font-size:0.68rem; color:var(--muted); margin-bottom:8px; letter-spacing:1px;">SERVICES PAR HÔTE — VLAN30</p>
+        <table>
+          <tr><th>Hôte</th><th>IP</th><th>Rôle</th><th>HTTPS</th></tr>
+          <tr><td>AD/DNS</td><td>192.168.30.10</td><td>Windows Server</td><td>—</td></tr>
+          <tr><td>MySQL</td><td>192.168.30.20</td><td>Base de données</td><td>TLS</td></tr>
+          <tr><td>Apache</td><td>192.168.30.30</td><td>App interne</td><td>443 ✓</td></tr>
+          <tr><td class="v30c" style="color:#9b59b6">Zabbix ★</td><td>192.168.30.40</td><td>Supervision</td><td>—</td></tr>
+          <tr><td>Apache DMZ</td><td>192.168.50.10</td><td>Site public</td><td>443 ✓</td></tr>
+          <tr><td>Tomcat DMZ</td><td>192.168.50.20</td><td>App Java pub.</td><td>8443 ✓</td></tr>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Improvements Panel -->
+  <div class="improvements">
+    <h3>⚡ Améliorations v2.0 — Corrections & Ajouts</h3>
+    <div class="imp-grid">
+      <div class="imp-item">
+        <div class="imp-icon">🔥</div>
+        <div class="imp-text">
+          <strong>pfSense central 802.1Q</strong>
+          <span>Le trunk 802.1Q relie pfSense au Switch L3 via sub-interfaces. Tout le trafic inter-VLAN transite par le firewall — les règles s'appliquent universellement.</span>
+        </div>
+      </div>
+      <div class="imp-item">
+        <div class="imp-icon">📊</div>
+        <div class="imp-text">
+          <strong>Serveur supervision ajouté</strong>
+          <span>Zabbix + Grafana + Syslog-ng sur 192.168.30.40 dans VLAN30 SERVERS. Collecte SNMP pfSense + Cisco, logs centralisés, dashboards temps réel.</span>
+        </div>
+      </div>
+      <div class="imp-item">
+        <div class="imp-icon">⚙️</div>
+        <div class="imp-text">
+          <strong>VLAN99 MGMT dédié</strong>
+          <span>Nouveau VLAN 192.168.99.0/24 pour l'administration SSH/HTTPS des équipements réseau (Cisco, pfSense). Accessible uniquement depuis VLAN10 ADMIN.</span>
+        </div>
+      </div>
+      <div class="imp-item">
+        <div class="imp-icon">🌐</div>
+        <div class="imp-text">
+          <strong>Apache clairement séparé</strong>
+          <span>DMZ Apache (50.10) = site web public. VLAN30 Apache (30.30) = application interne. Rôles distincts, règles firewall différentes, TLS sur les deux.</span>
+        </div>
+      </div>
+      <div class="imp-item">
+        <div class="imp-icon">🔒</div>
+        <div class="imp-text">
+          <strong>VPN — flux documentés</strong>
+          <span>Clients VPN (10.8.0.0/24) accèdent uniquement à VLAN30 SERVERS (80/443). Accès GUEST bloqué. Règles pfSense explicites sur l'interface tun.</span>
+        </div>
+      </div>
+      <div class="imp-item">
+        <div class="imp-icon">🛡</div>
+        <div class="imp-text">
+          <strong>Politique Deny by Default</strong>
+          <span>Toutes les règles firewall sont documentées et justifiées. Chaque flux autorisé est explicite. Les ACL Cisco renforcent la segmentation au niveau switch.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div style="text-align:center; margin-top:20px; padding:12px; font-family:'Share Tech Mono',monospace; font-size:0.65rem; color:var(--muted); letter-spacing:2px;">
+    ARCHITECTURE RÉSEAU v2.0 · MUNDIAPOLIS · SÉCURITÉ & GESTION DES RISQUES · GNS3 VIRTUAL LAB
+  </div>
+
+</div>
+</body>
+</html>

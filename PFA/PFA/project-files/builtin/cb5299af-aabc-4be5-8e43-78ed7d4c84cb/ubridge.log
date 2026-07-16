@@ -1,0 +1,6 @@
+uBridge version 0.9.16 running with Npcap version 1.88, based on libpcap version 1.10.6 (64-bit time_t)
+Hypervisor TCP control server started (IP localhost port 56485).
+UDP tunnel connecting from local port 10001 to IPv4 addresss 127.0.0.1 on port 10000
+Ethernet interface \Device\NPF_{2F8454A4-7CA6-4159-ADA0-4DE5043E59D0}
+Source NIO listener thread for cb5299af-aabc-4be5-8e43-78ed7d4c84cb-0 has started
+Destination NIO listener thread for cb5299af-aabc-4be5-8e43-78ed7d4c84cb-0 has started

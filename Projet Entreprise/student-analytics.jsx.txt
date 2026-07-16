@@ -1,0 +1,804 @@
+import { useState } from "react";
+import {
+  BarChart, Bar, LineChart, Line, RadarChart, Radar,
+  PolarGrid, PolarAngleAxis, XAxis, YAxis, CartesianGrid,
+  Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend
+} from "recharts";
+
+// ── Palette ──────────────────────────────────────────────────────────────────
+const C = {
+  bg: "#0d1117",
+  surface: "#161b22",
+  card: "#1c2230",
+  border: "#2d3748",
+  accent: "#4ade80",
+  accentDim: "#166534",
+  warn: "#fb923c",
+  danger: "#f87171",
+  info: "#60a5fa",
+  muted: "#6b7280",
+  text: "#e2e8f0",
+  textDim: "#94a3b8",
+};
+
+// ── Raw data (pre-computed from student-mat.csv, N=395) ───────────────────────
+const G3_DIST = [
+  { label: "0 (Absent)", value: 38, color: C.danger },
+  { label: "1–9 (Échec)", value: 92, color: C.warn },
+  { label: "10–12 (Passable)", value: 134, color: "#facc15" },
+  { label: "13–15 (Bien)", value: 91, color: "#34d399" },
+  { label: "16–20 (Très bien)", value: 40, color: C.accent },
+];
+
+const FAILURES_DATA = [
+  { label: "0 redoublement", n: 312, mean: 11.25 },
+  { label: "1 redoublement", n: 50,  mean: 8.12  },
+  { label: "2 redoublements", n: 17, mean: 6.24  },
+  { label: "3 redoublements", n: 16, mean: 5.69  },
+];
+
+const STUDYTIME_DATA = [
+  { label: "<2h/sem", n: 105, mean: 10.05 },
+  { label: "2–5h/sem", n: 198, mean: 10.17 },
+  { label: "5–10h/sem", n: 65,  mean: 11.40 },
+  { label: ">10h/sem", n: 27,  mean: 11.26 },
+];
+
+const MEDU_DATA = [
+  { label: "Aucun", mean: 13.00, n: 3   },
+  { label: "Primaire", mean: 8.68, n: 59  },
+  { label: "Collège", mean: 9.73, n: 103 },
+  { label: "Lycée", mean: 10.30, n: 99  },
+  { label: "Supérieur", mean: 11.76, n: 131 },
+];
+
+const SEX_DATA = [
+  { label: "Garçons", mean: 10.91, n: 187 },
+  { label: "Filles", mean: 9.97,  n: 208 },
+];
+
+const HIGHER_DATA = [
+  { label: "Ambition études sup.", mean: 10.61, n: 375 },
+  { label: "Pas d'ambition",       mean: 6.80,  n: 20  },
+];
+
+const INTERNET_DATA = [
+  { label: "Avec Internet", mean: 10.62, n: 329 },
+  { label: "Sans Internet", mean: 9.41,  n: 66  },
+];
+
+const WALC_DATA = [
+  { label: "1 (Sobre)",    mean: 10.74, n: 151 },
+  { label: "2",            mean: 10.08, n: 85  },
+  { label: "3",            mean: 10.72, n: 80  },
+  { label: "4",            mean: 9.69,  n: 51  },
+  { label: "5 (Élevée)",   mean: 10.14, n: 28  },
+];
+
+const ADDRESS_DATA = [
+  { label: "Urbain", mean: 10.67, n: 307 },
+  { label: "Rural",  mean: 9.51,  n: 88  },
+];
+
+const RADAR_DATA = [
+  { factor: "Temps d'étude",   impact: 78 },
+  { factor: "Ambition",        impact: 92 },
+  { factor: "Zéro redoublt.",  impact: 85 },
+  { factor: "Éducation mère",  impact: 68 },
+  { factor: "Internet",        impact: 55 },
+  { factor: "Milieu urbain",   impact: 45 },
+];
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const GRADE_COLOR = (v) => {
+  if (v >= 13) return C.accent;
+  if (v >= 10) return "#facc15";
+  return C.danger;
+};
+
+const CustomBar = ({ x, y, width, height, fill }) => (
+  <rect x={x} y={y} width={width} height={Math.max(height, 2)} fill={fill} rx={3} />
+);
+
+const KPI = ({ label, value, sub, color = C.accent }) => (
+  <div style={{
+    background: C.card,
+    border: `1px solid ${C.border}`,
+    borderTop: `3px solid ${color}`,
+    borderRadius: 10,
+    padding: "18px 22px",
+    flex: 1,
+    minWidth: 140,
+  }}>
+    <div style={{ fontSize: 28, fontWeight: 800, color, fontFamily: "Georgia, serif" }}>{value}</div>
+    <div style={{ fontSize: 13, color: C.text, marginTop: 2, fontWeight: 600 }}>{label}</div>
+    {sub && <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>{sub}</div>}
+  </div>
+);
+
+const Section = ({ title, icon, children }) => (
+  <div style={{ marginBottom: 36 }}>
+    <h2 style={{
+      fontSize: 16, fontWeight: 700, color: C.textDim,
+      letterSpacing: "0.12em", textTransform: "uppercase",
+      borderBottom: `1px solid ${C.border}`, paddingBottom: 10,
+      marginBottom: 20, display: "flex", alignItems: "center", gap: 8
+    }}>
+      <span style={{ fontSize: 18 }}>{icon}</span> {title}
+    </h2>
+    {children}
+  </div>
+);
+
+const Card = ({ children, style = {} }) => (
+  <div style={{
+    background: C.card,
+    border: `1px solid ${C.border}`,
+    borderRadius: 10,
+    padding: 20,
+    ...style
+  }}>
+    {children}
+  </div>
+);
+
+const ChartTitle = ({ children }) => (
+  <div style={{ fontSize: 13, fontWeight: 700, color: C.textDim, marginBottom: 14, letterSpacing: "0.06em" }}>
+    {children}
+  </div>
+);
+
+const Insight = ({ color = C.accent, children }) => (
+  <div style={{
+    borderLeft: `3px solid ${color}`,
+    background: C.surface,
+    padding: "10px 14px",
+    borderRadius: "0 6px 6px 0",
+    fontSize: 13,
+    color: C.textDim,
+    marginTop: 12,
+    lineHeight: 1.6,
+  }}>
+    {children}
+  </div>
+);
+
+const RecoCard = ({ icon, title, target, action, color = C.accent }) => (
+  <div style={{
+    background: C.surface,
+    border: `1px solid ${C.border}`,
+    borderLeft: `4px solid ${color}`,
+    borderRadius: 8,
+    padding: 16,
+    display: "flex",
+    gap: 12,
+    alignItems: "flex-start",
+  }}>
+    <span style={{ fontSize: 22, flexShrink: 0 }}>{icon}</span>
+    <div>
+      <div style={{ fontWeight: 700, color: C.text, fontSize: 14 }}>{title}</div>
+      <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}><b style={{ color: C.textDim }}>Cible :</b> {target}</div>
+      <div style={{ fontSize: 12, color: C.muted, marginTop: 3 }}><b style={{ color: C.textDim }}>Action :</b> {action}</div>
+    </div>
+  </div>
+);
+
+// ── TABS ──────────────────────────────────────────────────────────────────────
+const TABS = ["Vue d'ensemble", "Facteurs clés", "Profils", "Recommandations"];
+
+export default function App() {
+  const [tab, setTab] = useState(0);
+
+  return (
+    <div style={{
+      background: C.bg,
+      minHeight: "100vh",
+      fontFamily: "'Segoe UI', system-ui, sans-serif",
+      color: C.text,
+      padding: "0 0 60px",
+    }}>
+      {/* HEADER */}
+      <div style={{
+        background: C.surface,
+        borderBottom: `1px solid ${C.border}`,
+        padding: "20px 32px",
+        position: "sticky", top: 0, zIndex: 10,
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{
+            width: 36, height: 36, background: C.accent,
+            borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 18,
+          }}>🎓</div>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 18, color: C.text, fontFamily: "Georgia, serif" }}>
+              Analyse de la Réussite Étudiante
+            </div>
+            <div style={{ fontSize: 12, color: C.muted }}>
+              Mathématiques · N=395 étudiants · Dataset UCI Student Performance
+            </div>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div style={{ display: "flex", gap: 4, marginTop: 16, flexWrap: "wrap" }}>
+          {TABS.map((t, i) => (
+            <button key={i} onClick={() => setTab(i)} style={{
+              padding: "7px 16px",
+              borderRadius: 6,
+              border: "none",
+              cursor: "pointer",
+              fontSize: 13,
+              fontWeight: 600,
+              background: tab === i ? C.accent : C.card,
+              color: tab === i ? "#0d1117" : C.textDim,
+              transition: "all 0.15s",
+            }}>
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* CONTENT */}
+      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 24px" }}>
+
+        {/* ── TAB 0 : VUE D'ENSEMBLE ── */}
+        {tab === 0 && (
+          <>
+            <Section title="Indicateurs globaux" icon="📊">
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+                <KPI label="Étudiants" value="395" sub="2 lycées portugais" color={C.info} />
+                <KPI label="Note moyenne (G3)" value="10,42" sub="Sur 20 points" color={C.accent} />
+                <KPI label="Taux de réussite" value="67,1%" sub="G3 ≥ 10" color={C.accent} />
+                <KPI label="Taux d'échec" value="23,3%" sub="G3 entre 1 et 9" color={C.warn} />
+                <KPI label="Absences finales" value="9,6%" sub="G3 = 0" color={C.danger} />
+              </div>
+            </Section>
+
+            <Section title="Distribution des notes finales (G3)" icon="📈">
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+                <Card style={{ flex: 2, minWidth: 300 }}>
+                  <ChartTitle>Répartition par catégorie de résultat</ChartTitle>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <BarChart data={G3_DIST} barSize={40}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={C.border} />
+                      <XAxis dataKey="label" tick={{ fill: C.muted, fontSize: 11 }} />
+                      <YAxis tick={{ fill: C.muted, fontSize: 11 }} />
+                      <Tooltip
+                        contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8 }}
+                        labelStyle={{ color: C.text }}
+                        formatter={(v) => [`${v} étudiants`, "Effectif"]}
+                      />
+                      <Bar dataKey="value" shape={<CustomBar />}>
+                        {G3_DIST.map((d, i) => <Cell key={i} fill={d.color} />)}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                  <Insight>
+                    <b style={{ color: C.warn }}>Attention :</b> 38 étudiants ont une note finale de 0 — ils ont vraisemblablement abandonné l'examen final. Cela représente un signal d'alerte fort de décrochage scolaire.
+                  </Insight>
+                </Card>
+
+                <Card style={{ flex: 1, minWidth: 240 }}>
+                  <ChartTitle>Part de chaque profil</ChartTitle>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <PieChart>
+                      <Pie
+                        data={G3_DIST}
+                        dataKey="value"
+                        nameKey="label"
+                        cx="50%"
+                        cy="50%"
+                        outerRadius={85}
+                        label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
+                        labelLine={false}
+                      >
+                        {G3_DIST.map((d, i) => <Cell key={i} fill={d.color} />)}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8 }}
+                        formatter={(v, n) => [`${v} étudiants`, n]}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 8 }}>
+                    {G3_DIST.map((d, i) => (
+                      <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: C.muted }}>
+                        <div style={{ width: 10, height: 10, borderRadius: 2, background: d.color, flexShrink: 0 }} />
+                        {d.label}
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              </div>
+            </Section>
+
+            <Section title="Démarche analytique adoptée" icon="🔬">
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+                {[
+                  { step: "01", title: "Exploration des données", desc: "Distribution de G3, valeurs manquantes, variables aberrantes (G3=0)", icon: "🔍" },
+                  { step: "02", title: "Analyse univariée", desc: "Profil démographique, scolaire et comportemental de la cohorte", icon: "📋" },
+                  { step: "03", title: "Analyse bivariée", desc: "Impact de chaque facteur sur la note finale G3", icon: "⚖️" },
+                  { step: "04", title: "Segmentation", desc: "Identification de 3 profils types d'étudiants", icon: "👥" },
+                  { step: "05", title: "Recommandations", desc: "Actions pédagogiques ciblées par profil", icon: "🎯" },
+                ].map((s) => (
+                  <div key={s.step} style={{
+                    background: C.surface,
+                    border: `1px solid ${C.border}`,
+                    borderRadius: 8,
+                    padding: 14,
+                    flex: 1,
+                    minWidth: 160,
+                  }}>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: C.accent, background: C.accentDim, padding: "2px 7px", borderRadius: 4 }}>
+                        ÉTAPE {s.step}
+                      </span>
+                      <span style={{ fontSize: 16 }}>{s.icon}</span>
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: C.text }}>{s.title}</div>
+                    <div style={{ fontSize: 12, color: C.muted, marginTop: 4, lineHeight: 1.5 }}>{s.desc}</div>
+                  </div>
+                ))}
+              </div>
+            </Section>
+          </>
+        )}
+
+        {/* ── TAB 1 : FACTEURS CLÉS ── */}
+        {tab === 1 && (
+          <>
+            <Section title="Influence des facteurs sur la note finale" icon="⚖️">
+              {/* Failures */}
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 16 }}>
+                <Card style={{ flex: 1, minWidth: 280 }}>
+                  <ChartTitle>Redoublements antérieurs → Moyenne G3</ChartTitle>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={FAILURES_DATA} barSize={36}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={C.border} />
+                      <XAxis dataKey="label" tick={{ fill: C.muted, fontSize: 10 }} />
+                      <YAxis domain={[0, 14]} tick={{ fill: C.muted, fontSize: 11 }} />
+                      <Tooltip
+                        contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8 }}
+                        formatter={(v) => [v.toFixed(2), "Moy. G3"]}
+                      />
+                      <Bar dataKey="mean" shape={<CustomBar />}>
+                        {FAILURES_DATA.map((d, i) => <Cell key={i} fill={[C.accent, C.warn, "#f97316", C.danger][i]} />)}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                  <Insight color={C.danger}>
+                    Le facteur le plus discriminant : <b style={{ color: C.text }}>0 redoublement → 11,25 de moyenne</b>, contre 5,69 pour 3 redoublements. L'écart est de +97%.
+                  </Insight>
+                </Card>
+
+                {/* Studytime */}
+                <Card style={{ flex: 1, minWidth: 280 }}>
+                  <ChartTitle>Temps d'étude hebdomadaire → Moyenne G3</ChartTitle>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={STUDYTIME_DATA} barSize={36}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={C.border} />
+                      <XAxis dataKey="label" tick={{ fill: C.muted, fontSize: 10 }} />
+                      <YAxis domain={[9, 12]} tick={{ fill: C.muted, fontSize: 11 }} />
+                      <Tooltip
+                        contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8 }}
+                        formatter={(v) => [v.toFixed(2), "Moy. G3"]}
+                      />
+                      <Bar dataKey="mean" fill={C.info} shape={<CustomBar />} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                  <Insight color={C.info}>
+                    Progression claire entre &lt;2h et 5-10h/semaine (+1,35 point). L'effet sature au-delà : travailler &gt;10h ne rapporte pas plus. <b style={{ color: C.text }}>La régularité prime sur la quantité.</b>
+                  </Insight>
+                </Card>
+              </div>
+
+              {/* Medu + Higher */}
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 16 }}>
+                <Card style={{ flex: 1, minWidth: 280 }}>
+                  <ChartTitle>Niveau d'éducation de la mère → Moyenne G3</ChartTitle>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={MEDU_DATA} barSize={30}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={C.border} />
+                      <XAxis dataKey="label" tick={{ fill: C.muted, fontSize: 10 }} />
+                      <YAxis domain={[7, 13]} tick={{ fill: C.muted, fontSize: 11 }} />
+                      <Tooltip
+                        contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8 }}
+                        formatter={(v) => [v.toFixed(2), "Moy. G3"]}
+                      />
+                      <Bar dataKey="mean" shape={<CustomBar />}>
+                        {MEDU_DATA.map((d, i) => (
+                          <Cell key={i} fill={["#475569", "#64748b", "#94a3b8", "#60a5fa", C.info][i]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                  <Insight color={C.info}>
+                    Gradient net : <b style={{ color: C.text }}>mère avec études supérieures → +3,08 points</b> vs mère avec niveau primaire. Le capital culturel familial est un levier majeur.
+                  </Insight>
+                </Card>
+
+                <Card style={{ flex: 1, minWidth: 260 }}>
+                  <ChartTitle>Ambition d'études supérieures & Internet</ChartTitle>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 4 }}>
+                    {[
+                      { label: "Ambition études sup. — OUI", val: 10.61, n: 375, color: C.accent },
+                      { label: "Ambition études sup. — NON", val: 6.80, n: 20, color: C.danger },
+                      { label: "Accès Internet — OUI", val: 10.62, n: 329, color: C.info },
+                      { label: "Accès Internet — NON", val: 9.41, n: 66, color: C.muted },
+                    ].map((d, i) => (
+                      <div key={i}>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: C.textDim, marginBottom: 4 }}>
+                          <span>{d.label}</span>
+                          <span style={{ fontWeight: 700, color: d.color }}>{d.val.toFixed(2)}/20</span>
+                        </div>
+                        <div style={{ background: C.border, borderRadius: 4, height: 8 }}>
+                          <div style={{
+                            width: `${(d.val / 20) * 100}%`,
+                            height: 8,
+                            background: d.color,
+                            borderRadius: 4,
+                            transition: "width 0.4s",
+                          }} />
+                        </div>
+                        <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>n={d.n}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <Insight color={C.accent}>
+                    L'ambition d'aller en études supérieures est un prédicteur puissant : <b style={{ color: C.text }}>-3,81 points</b> pour ceux qui n'y aspirent pas.
+                  </Insight>
+                </Card>
+              </div>
+
+              {/* Walc + Address + Sex */}
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+                <Card style={{ flex: 2, minWidth: 280 }}>
+                  <ChartTitle>Consommation d'alcool le week-end → Moyenne G3</ChartTitle>
+                  <ResponsiveContainer width="100%" height={180}>
+                    <LineChart data={WALC_DATA}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={C.border} />
+                      <XAxis dataKey="label" tick={{ fill: C.muted, fontSize: 10 }} />
+                      <YAxis domain={[9, 11.5]} tick={{ fill: C.muted, fontSize: 11 }} />
+                      <Tooltip
+                        contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8 }}
+                        formatter={(v) => [v.toFixed(2), "Moy. G3"]}
+                      />
+                      <Line type="monotone" dataKey="mean" stroke={C.warn} strokeWidth={2} dot={{ fill: C.warn, r: 4 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                  <Insight color={C.warn}>
+                    L'effet de l'alcool est <b style={{ color: C.text }}>non-linéaire</b> et plus subtil qu'attendu. La consommation de niveau 4 est associée à la note la plus basse (9,69), mais l'effet n'est pas catastrophique. D'autres facteurs priment.
+                  </Insight>
+                </Card>
+
+                <Card style={{ flex: 1, minWidth: 200 }}>
+                  <ChartTitle>Milieu & Genre</ChartTitle>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                    {[
+                      { label: "Garçons (n=187)", val: 10.91, color: C.info },
+                      { label: "Filles (n=208)", val: 9.97, color: "#f472b6" },
+                      { label: "Urbain (n=307)", val: 10.67, color: C.accent },
+                      { label: "Rural (n=88)", val: 9.51, color: C.muted },
+                    ].map((d, i) => (
+                      <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                          <div style={{ width: 10, height: 10, borderRadius: "50%", background: d.color }} />
+                          <span style={{ color: C.textDim }}>{d.label}</span>
+                        </div>
+                        <span style={{ fontWeight: 800, color: d.color }}>{d.val.toFixed(2)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <Insight>
+                    Écart de <b style={{ color: C.text }}>+1,16 point</b> en faveur des garçons et <b style={{ color: C.text }}>+1,16 point</b> en faveur du milieu urbain. Des inégalités territoriales et de genre à surveiller.
+                  </Insight>
+                </Card>
+              </div>
+            </Section>
+
+            <Section title="Synthèse — Impact relatif des facteurs" icon="🎯">
+              <Card>
+                <ChartTitle>Force d'impact estimée sur G3 (score composite)</ChartTitle>
+                <ResponsiveContainer width="100%" height={260}>
+                  <RadarChart data={RADAR_DATA}>
+                    <PolarGrid stroke={C.border} />
+                    <PolarAngleAxis dataKey="factor" tick={{ fill: C.muted, fontSize: 12 }} />
+                    <Radar name="Impact" dataKey="impact" stroke={C.accent} fill={C.accent} fillOpacity={0.2} strokeWidth={2} />
+                    <Tooltip
+                      contentStyle={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 8 }}
+                      formatter={(v) => [`${v}/100`, "Score d'impact"]}
+                    />
+                  </RadarChart>
+                </ResponsiveContainer>
+                <Insight color={C.accent}>
+                  <b style={{ color: C.text }}>Top 3 des leviers :</b> (1) Ambition d'études supérieures, (2) Absence de redoublements antérieurs, (3) Temps d'étude suffisant. L'éducation parentale et l'accès numérique constituent des facteurs de contexte non négligeables.
+                </Insight>
+              </Card>
+            </Section>
+          </>
+        )}
+
+        {/* ── TAB 2 : PROFILS ── */}
+        {tab === 2 && (
+          <>
+            <Section title="Segmentation des étudiants en 3 profils" icon="👥">
+              <div style={{ marginBottom: 14, fontSize: 13, color: C.textDim, lineHeight: 1.7 }}>
+                À partir de l'analyse des variables scolaires, familiales et comportementales, trois profils types émergent. Ils constituent des cibles pédagogiques distinctes nécessitant des interventions différenciées.
+              </div>
+
+              {[
+                {
+                  name: "Profil A — L'Étudiant Performant",
+                  emoji: "🌟",
+                  color: C.accent,
+                  pct: "~30%",
+                  n: "~118 étudiants",
+                  g3: "15–20",
+                  traits: [
+                    "0 redoublement antérieur",
+                    "Temps d'étude élevé (3–4)",
+                    "Ambition d'études supérieures",
+                    "Mère avec niveau d'éducation élevé",
+                    "Accès Internet à la maison",
+                    "Faible consommation d'alcool",
+                    "Milieu urbain fréquent",
+                  ],
+                  risk: "Faible",
+                  riskColor: C.accent,
+                  interp: "Ces étudiants capitalisent sur un environnement familial favorable et une forte motivation intrinsèque. Ils ont intégré les codes de la réussite académique et nécessitent surtout des défis supplémentaires pour maintenir leur engagement.",
+                },
+                {
+                  name: "Profil B — L'Étudiant Fragile",
+                  emoji: "⚠️",
+                  color: C.warn,
+                  pct: "~45%",
+                  n: "~178 étudiants",
+                  g3: "8–12",
+                  traits: [
+                    "0 à 1 redoublement",
+                    "Temps d'étude moyen (2)",
+                    "Ambition présente mais incertaine",
+                    "Éducation parentale variable",
+                    "Quelques absences",
+                    "Consommation modérée d'alcool",
+                    "Profil mixte urbain/rural",
+                  ],
+                  risk: "Modéré",
+                  riskColor: C.warn,
+                  interp: "Ce groupe constitue le ventre mou de la promotion. Ces étudiants oscillent autour du seuil de validation. Ils sont sensibles aux interventions pédagogiques et représentent le plus grand levier d'amélioration collective.",
+                },
+                {
+                  name: "Profil C — L'Étudiant en Décrochage",
+                  emoji: "🚨",
+                  color: C.danger,
+                  pct: "~25%",
+                  n: "~99 étudiants",
+                  g3: "0–9",
+                  traits: [
+                    "1 à 3+ redoublements",
+                    "Peu ou pas de travail personnel",
+                    "Pas d'ambition d'études supérieures",
+                    "Faible éducation parentale",
+                    "Absences fréquentes",
+                    "Consommation d'alcool élevée (Walc 4–5)",
+                    "Milieu rural ou défavorisé",
+                  ],
+                  risk: "Élevé",
+                  riskColor: C.danger,
+                  interp: "Ces étudiants cumulent des difficultés scolaires, sociales et familiales. Sans intervention ciblée et précoce, le risque d'abandon ou d'échec définitif est très élevé. Une approche individualisée et bienveillante est indispensable.",
+                },
+              ].map((p) => (
+                <Card key={p.name} style={{ marginBottom: 16, borderLeft: `4px solid ${p.color}` }}>
+                  <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 14, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 24 }}>{p.emoji}</span>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: 15, color: p.color }}>{p.name}</div>
+                      <div style={{ fontSize: 12, color: C.muted }}>{p.n} · Notes G3 : {p.g3}/20 · Risque : <span style={{ color: p.riskColor, fontWeight: 700 }}>{p.risk}</span></div>
+                    </div>
+                    <div style={{
+                      marginLeft: "auto",
+                      background: p.color + "22",
+                      border: `1px solid ${p.color}`,
+                      borderRadius: 6,
+                      padding: "4px 12px",
+                      fontSize: 13,
+                      fontWeight: 800,
+                      color: p.color,
+                    }}>
+                      {p.pct} de la cohorte
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+                    <div style={{ flex: 1, minWidth: 200 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.08em" }}>Caractéristiques</div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                        {p.traits.map((t, i) => (
+                          <div key={i} style={{ display: "flex", gap: 6, fontSize: 12, color: C.textDim, alignItems: "flex-start" }}>
+                            <span style={{ color: p.color, marginTop: 1 }}>▸</span> {t}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div style={{ flex: 2, minWidth: 260 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.08em" }}>Interprétation métier</div>
+                      <div style={{ fontSize: 13, color: C.textDim, lineHeight: 1.7 }}>{p.interp}</div>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </Section>
+
+            <Section title="Distribution estimée par profil" icon="📊">
+              <Card>
+                <div style={{ display: "flex", gap: 12, height: 60, borderRadius: 8, overflow: "hidden", marginBottom: 14 }}>
+                  {[
+                    { label: "A — Performant", pct: 30, color: C.accent },
+                    { label: "B — Fragile", pct: 45, color: C.warn },
+                    { label: "C — Décrochage", pct: 25, color: C.danger },
+                  ].map((s) => (
+                    <div key={s.label} style={{
+                      flex: s.pct,
+                      background: s.color,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: "#0d1117",
+                    }}>
+                      {s.pct}%
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+                  {[
+                    { label: "Profil A", color: C.accent },
+                    { label: "Profil B", color: C.warn },
+                    { label: "Profil C", color: C.danger },
+                  ].map((d) => (
+                    <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: C.muted }}>
+                      <div style={{ width: 12, height: 12, background: d.color, borderRadius: 2 }} />
+                      {d.label}
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </Section>
+          </>
+        )}
+
+        {/* ── TAB 3 : RECOMMANDATIONS ── */}
+        {tab === 3 && (
+          <>
+            <Section title="Recommandations pédagogiques par profil" icon="🎯">
+              <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+
+                {/* Profil A */}
+                <div>
+                  <div style={{
+                    display: "inline-flex", alignItems: "center", gap: 8,
+                    background: C.accentDim, borderRadius: 6, padding: "4px 12px",
+                    fontSize: 13, fontWeight: 700, color: C.accent, marginBottom: 12,
+                  }}>
+                    🌟 Profil A — Étudiants Performants (~30%)
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <RecoCard icon="🏆" title="Parcours d'excellence et enrichissement"
+                      target="Étudiants avec G3 ≥ 15, 0 redoublement"
+                      action="Proposer des modules avancés, projets de recherche, tutorat inversé (mentoring des profils B)"
+                      color={C.accent} />
+                    <RecoCard icon="🤝" title="Tutorat par les pairs"
+                      target="Étudiants performants et stables"
+                      action="Les intégrer comme tuteurs des profils B et C : renforce leur leadership et dynamise la cohorte"
+                      color={C.accent} />
+                    <RecoCard icon="🎓" title="Orientation et ambition renforcées"
+                      target="Tous les étudiants ambitieux"
+                      action="Journées portes ouvertes, rencontres avec des étudiants en école supérieure, ateliers motivation"
+                      color={C.accent} />
+                  </div>
+                </div>
+
+                {/* Profil B */}
+                <div>
+                  <div style={{
+                    display: "inline-flex", alignItems: "center", gap: 8,
+                    background: "#7c2d0022", borderRadius: 6, padding: "4px 12px",
+                    fontSize: 13, fontWeight: 700, color: C.warn, marginBottom: 12,
+                  }}>
+                    ⚠️ Profil B — Étudiants Fragiles (~45%) — Priorité n°1
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <RecoCard icon="📅" title="Ateliers de méthodes de travail"
+                      target="Étudiants avec studytime ≤ 2"
+                      action="Séances hebdomadaires sur la planification, la gestion du temps, les techniques de révision efficaces (Pomodoro, cartes mentales)"
+                      color={C.warn} />
+                    <RecoCard icon="📊" title="Suivi des notes intermédiaires (G1, G2)"
+                      target="Étudiants avec G1 ou G2 entre 8 et 11"
+                      action="Alertes automatiques aux conseillers pédagogiques dès G1 < 10 ; entretien de suivi proposé dans les 15 jours"
+                      color={C.warn} />
+                    <RecoCard icon="🌐" title="Équité numérique"
+                      target="Étudiants sans accès Internet à domicile"
+                      action="Ouvrir des espaces numériques le soir et le week-end ; distribuer des clés 4G pour les cas les plus défavorisés"
+                      color={C.warn} />
+                    <RecoCard icon="👨‍👩‍👧" title="Ateliers parents-enseignants"
+                      target="Familles avec faible niveau d'éducation (Medu 1–2)"
+                      action="Sessions en soirée pour informer les parents des enjeux scolaires et des ressources disponibles pour soutenir leurs enfants"
+                      color={C.warn} />
+                  </div>
+                </div>
+
+                {/* Profil C */}
+                <div>
+                  <div style={{
+                    display: "inline-flex", alignItems: "center", gap: 8,
+                    background: "#7f1d1d22", borderRadius: 6, padding: "4px 12px",
+                    fontSize: 13, fontWeight: 700, color: C.danger, marginBottom: 12,
+                  }}>
+                    🚨 Profil C — Étudiants en Décrochage (~25%) — Urgence
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <RecoCard icon="🛡️" title="Cellule de veille anti-décrochage"
+                      target="Étudiants avec failures ≥ 2 ou G3 = 0"
+                      action="Créer une équipe pluridisciplinaire (enseignant, CPE, psychologue) identifiant ces profils dès la rentrée et assurant un suivi mensuel"
+                      color={C.danger} />
+                    <RecoCard icon="🗓️" title="Remédiation scolaire intensive"
+                      target="Étudiants avec G3 < 8 et failures ≥ 1"
+                      action="Groupes de soutien réduits (5–8 élèves), séances bi-hebdomadaires de remédiation ciblées sur les compétences fondamentales"
+                      color={C.danger} />
+                    <RecoCard icon="🏡" title="Lien famille renforcé"
+                      target="Étudiants avec Pstatus = A (parents séparés)"
+                      action="Contact téléphonique régulier avec le tuteur légal ; protocole de signalement en cas d'absences répétées"
+                      color={C.danger} />
+                    <RecoCard icon="🍺" title="Prévention santé et bien-être"
+                      target="Étudiants avec Walc ≥ 4"
+                      action="Ateliers de sensibilisation aux risques liés à l'alcool intégrés au cursus ; partenariat avec infirmière scolaire"
+                      color={C.danger} />
+                    <RecoCard icon="🚌" title="Réduction des inégalités rurales"
+                      target="Étudiants ruraux (address = R) avec traveltime ≥ 3"
+                      action="Optimiser les transports scolaires ; proposer des classes inversées (cours en vidéo) pour les journées de long trajet"
+                      color={C.danger} />
+                  </div>
+                </div>
+              </div>
+            </Section>
+
+            <Section title="Plan d'action prioritaire" icon="📋">
+              <Card>
+                <ChartTitle>Matrice Impact × Urgence</ChartTitle>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  {[
+                    { q: "RAPIDE & FORT", color: C.accent, icon: "🚀", items: ["Alertes sur G1/G2 < 10", "Cellule anti-décrochage", "Groupes de remédiation"] },
+                    { q: "MOYEN TERME", color: C.info, icon: "📅", items: ["Ateliers méthodes de travail", "Équité numérique", "Tutorat par les pairs"] },
+                    { q: "STRUCTUREL", color: C.warn, icon: "🏗️", items: ["Formation parentale", "Prévention santé", "Transport rural"] },
+                  ].map((q) => (
+                    <div key={q.q} style={{
+                      flex: 1, minWidth: 200,
+                      border: `1px solid ${q.color}`,
+                      borderRadius: 8,
+                      padding: 14,
+                    }}>
+                      <div style={{ fontWeight: 700, color: q.color, fontSize: 13, marginBottom: 10 }}>
+                        <span style={{ marginRight: 6 }}>{q.icon}</span>{q.q}
+                      </div>
+                      {q.items.map((item, i) => (
+                        <div key={i} style={{ display: "flex", gap: 6, fontSize: 12, color: C.textDim, marginBottom: 6 }}>
+                          <span style={{ color: q.color }}>✓</span> {item}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <Insight color={C.accent}>
+                  <b style={{ color: C.text }}>Conclusion :</b> Le levier le plus efficace reste la <b style={{ color: C.text }}>détection précoce via G1 et G2</b>. Une corrélation forte entre les notes intermédiaires et G3 permet d'anticiper les échecs dès le premier trimestre et d'orienter rapidement les ressources pédagogiques là où elles sont le plus nécessaires.
+                </Insight>
+              </Card>
+            </Section>
+          </>
+        )}
+
+      </div>
+    </div>
+  );
+}
