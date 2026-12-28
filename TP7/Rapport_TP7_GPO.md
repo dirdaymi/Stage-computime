@@ -1,10 +1,9 @@
-```
+---
 titre: Rapport d'Infrastructure Active Directory et Déploiement GPO
 auteur: Abdel-hamid Mahamat Louki
 date: 2026-05-19
 entreprise: Computime
 tags: [ #ActiveDirectory, #WindowsServer, #GPO, #DeploiementMSI, #Obsidian ]
-```
 ---
 
 # 🛡️ Rapport d'Infrastructure : Déploiement et Sécurisation Active Directory
@@ -30,7 +29,7 @@ Il détaille les concepts (le "quoi"), les justifications architecturales (le "p
 Pour cibler les déploiements logiciels uniquement sur les machines de travail (et non sur les serveurs), une OU spécifique a été créée.
 
 * **Comment :** Depuis la console *Utilisateurs et ordinateurs Active Directory*, création de l'OU `POSTES` et déplacement de la machine cliente `PC1` à l'intérieur.
-[OU POSTES avec PC1]![[Capture d'écran 2026-05-18 155343.png]]
+![OU POSTES avec PC1](Capture%20d'écran%202026-05-18%20155343.png)
 *Figure : Le poste PC1 est correctement placé dans l'OU POSTES.*
 
 ---
@@ -43,30 +42,30 @@ L'objectif est d'installer Mozilla Firefox de manière silencieuse et automatiqu
 * **Quoi :** Création d'un dossier partagé `C:\Packages` sur le serveur `DC1` (version Core).
 * **Pourquoi :** Les PC clients doivent pouvoir télécharger le fichier `.msi` via le réseau avec les droits "Lecture".
 * **Comment :** Exécution de la commande PowerShell `New-SmbShare` sur le serveur pour partager le dossier.
-[Creation du partage en PowerShell]![[Capture d'écran 2026-05-18 154000.png]]
+![Creation du partage en PowerShell](Capture%20d'écran%202026-05-18%20154000.png)
 *Figure : Création du partage réseau "Packages" via PowerShell sur Server Core.*
 
 ### 3.2 Vérification de l'accès UNC
 * **Pourquoi :** Il est impératif de vérifier que le client accède au package par le réseau avant de configurer la GPO.
 
-[Vérification du chemin UNC]![[Capture d'écran 2026-05-18 154924.png]]
+![Vérification du chemin UNC](Capture%20d'écran%202026-05-18%20154924.png)
 *Figure : Accès réussi au package d'installation via le chemin réseau UNC `\\dc1\Packages`.*
 
 ### 3.3 Création et Liaison de la GPO
 * **Quoi :** Création de la GPO `Deploiement_firefox` et liaison à l'OU `POSTES`.
 * **Comment :** Depuis la *Gestion de stratégie de groupe*, liaison de la GPO directement sur le dossier contenant les ordinateurs cibles.
-[Liaison de la GPO]![[Capture d'écran 2026-05-18 155558.png]]
+![Liaison de la GPO](Capture%20d'écran%202026-05-18%20155558.png)
 *Figure : La stratégie est active et liée à l'OU POSTES.*
 
 ### 3.4 Configuration du Package MSI (Mode Attribué)
 * **Pourquoi la section "Configuration Ordinateur" ?** En plaçant le logiciel ici, il s'installe sur le système de la machine. N'importe quel utilisateur qui se connectera à ce PC aura Firefox. Si on l'avait mis dans "Configuration Utilisateur", il suivrait l'utilisateur sur n'importe quel PC, ce qui sature le réseau.
-[GPO Firefox Attribué]![[Capture d'écran 2026-05-18 155947.png]]
+![GPO Firefox Attribué](Capture%20d'écran%202026-05-18%20155947.png)
 *Figure : Le package est configuré en mode "Attribué" avec la source réseau exacte.*
 
 ### 3.5 Application et Déclenchement
 * **Comment :** Utilisation de la commande `gpupdate /force` sur le client.
 * **Explication du message :** L'invite de commande indique qu'un redémarrage est requis. **Pourquoi ?** Parce qu'une installation logicielle de type "Ordinateur" modifie des fichiers système protégés. Windows ne peut le faire qu'au démarrage (avant l'ouverture de session).
-[Mise à jour et redémarrage GPO]![[Capture d'écran 2026-05-18 160434.png]]
+![Mise à jour et redémarrage GPO](Capture%20d'écran%202026-05-18%20160434.png)
 *Figure : Avertissement système indiquant qu'un redémarrage est nécessaire pour appliquer l'installation logicielle.*
 
 ---
@@ -78,10 +77,10 @@ Ces stratégies ont été mises en place pour verrouiller le système et garanti
 ### 4.1 Restriction : Bloquer le Panneau de Configuration
 * **Quoi :** Interdire l'accès aux paramètres Windows pour les utilisateurs standards.
 * **Pourquoi :** Éviter que les employés ne dérèglent leur outil de travail (réseau, affichage, désinstallation de programmes).
-![[Capture d'écran 2026-05-12 122902.png]]
-[Recherche de la règle CP]![[Capture d'écran 2026-05-12 123027.png]]
-[Activation de la règle CP]![[Capture d'écran 2026-05-12 123027.png]]
-[Validation de la règle CP]![[Capture d'écran 2026-05-12 123110.png]]
+![](Capture%20d'écran%202026-05-12%20122902.png)
+![Recherche de la règle CP](Capture%20d'écran%202026-05-12%20123027.png)
+![Activation de la règle CP](Capture%20d'écran%202026-05-12%20123027.png)
+![Validation de la règle CP](Capture%20d'écran%202026-05-12%20123110.png)
 *Figures : Cheminement et activation de la restriction du panneau de configuration dans la GPO.*
 
 ### 4.2 Gouvernance : Politique de Mots de Passe
@@ -89,8 +88,8 @@ Ces stratégies ont été mises en place pour verrouiller le système et garanti
 * **Pourquoi :** Protéger l'Active Directory contre les attaques par force brute ou les mots de passe triviaux.
 * **Comment :** Exigence de complexité activée et longueur minimale fixée à 8 caractères.
 
-[Chemin Stratégie MDP]![[Capture d'écran 2026-05-12 121610.png]]
-[Configuration MDP]![[Capture d'écran 2026-05-12 121803.png]]
+![Chemin Stratégie MDP](Capture%20d'écran%202026-05-12%20121610.png)
+![Configuration MDP](Capture%20d'écran%202026-05-12%20121803.png)
 *Figures : Configuration de la robustesse des mots de passe sur l'ensemble du domaine.*
 
 ### 4.3 Conformité : Message Interactif d'Avertissement
@@ -98,8 +97,8 @@ Ces stratégies ont été mises en place pour verrouiller le système et garanti
 * **Pourquoi :** Pour des raisons de conformité et juridiques (dissuasion des accès non autorisés).
 * **Comment :** Configuration des paramètres de sécurité locaux (Titre + Contenu du message).
 
-[Configuration du texte du message]![[Capture d'écran 2026-05-12 123154.png]]
-[Résultat Message Interactif]![[Capture d'écran 2026-05-12 123652.png]]
+![Configuration du texte du message](Capture%20d'écran%202026-05-12%20123154.png)
+![Résultat Message Interactif](Capture%20d'écran%202026-05-12%20123652.png)
 *Figures : Saisie du message de conformité et affichage effectif sur l'écran de verrouillage du client Windows 10.*
 
 ---

@@ -1,4 +1,3 @@
-
 ---
 titre: Déploiement et Sécurisation Active Directory (GNS3 & VMware)
 auteur: Abdel-hamid Mahamat Louki - Élève Ingénieur en Informatique

@@ -1,0 +1,135 @@
+====================================================================
+PROJET : projet final (GNS3)
+MATRICE DE LIAISONS PHYSIQUES + PLAN D'ADRESSAGE IP
+====================================================================
+
+--------------------------------------------------------------------
+1. MATRICE DE LIAISONS PHYSIQUES
+--------------------------------------------------------------------
+(Équipement A - Interface A)  <-->  (Équipement B - Interface B)
+
+WAN / Internet
+  ISP1              Gi0/1   <-->  pfSense-Master     em0
+  ISP1              Gi0/2   <-->  pfSense-Slave      em2
+  ISP2              Gi0/2   <-->  pfSense-Master     em2
+  ISP2              Gi0/1   <-->  pfSense-Slave      em0
+  ISP1              Gi0/0   <-->  NAT2               nat0   (sortie Internet simulée)
+  ISP2              Gi0/0   <-->  NAT1               nat0   (sortie Internet simulée)
+  Client1OpenVPN    e0      <-->  NAT3               nat0   (accès Internet client VPN)
+
+Cluster pfSense (Haute Dispo.)
+  pfSense-Master    em1     <-->  pfSense-Slave      em1    (lien CARP SYNC)
+
+Cœur / Distribution (Routé - OSPF Area 0)
+  pfSense-Master    em3     <-->  Distribution-1     Gi0/0
+  pfSense-Master    em4     <-->  Distribution-2     Gi0/2
+  pfSense-Slave     em4     <-->  Distribution-1     Gi0/2
+  pfSense-Slave     em3     <-->  Distribution-2     Gi0/0
+  Distribution-1    Gi0/1   <-->  Distribution-2     Gi0/1  (lien cœur inter-Distribution)
+
+Distribution / Accès (Trunks 802.1Q)
+  Distribution-1    Gi0/3   <-->  Access-1           Gi0/0
+  Distribution-1    Gi1/0   <-->  Access-2           Gi0/2
+  Distribution-2    Gi0/3   <-->  Access-2           Gi0/0
+  Distribution-2    Gi1/0   <-->  Access-1           Gi0/2
+
+Accès - Serveurs (Access-1, VLAN 10)
+  Access-1          Gi1/0   <-->  trueNAS            e0
+  Access-1          Gi1/1   <-->  Tomcat+Mysql       e0
+  Access-1          Gi1/2   <-->  ADDS+DNS           e0
+  Access-1          Gi1/3   <-->  Server-Web         e0
+  Access-1          Gi2/0   <-->  Test-Ping          e0
+
+Accès - Postes utilisateurs (Access-2)
+  Access-2          Gi1/0   <-->  PC-ADMIN           e0
+  Access-2          Gi1/1   <-->  PC2                e0
+  Access-2          Gi1/2   <-->  PC3                e0
+  Access-2          Gi1/3   <-->  PC4                e0
+  Access-2          Gi2/0   <-->  PC1                e0
+
+--------------------------------------------------------------------
+2. PLAN D'ADRESSAGE IP
+--------------------------------------------------------------------
+
+2.1 Rappel des VLANs
+  VLAN 10 : Servers      -> 192.168.10.0/24
+  VLAN 20 : Production   -> 192.168.20.0/24
+  VLAN 30 : Sales        -> 192.168.30.0/24
+  VLAN 40 : Direction    -> 192.168.40.0/24
+  VLAN 50 : Admin        -> 192.168.50.0/24
+
+2.2 Liens transit WAN / pfSense <-> ISP (bloc 172.16.0.0/29)
+  172.16.0.0/29   : ISP1 (Gi0/1) .1        <-> pfSense-Master (em0) .2   [WAN1 primaire]
+  172.16.0.8/29   : ISP1 (Gi0/2) .9        <-> pfSense-Slave  (em2) .10  [WAN1 secours]
+  172.16.0.16/29  : ISP2 (Gi0/2) .17       <-> pfSense-Master (em2) .18  [WAN2 secours]
+  172.16.0.24/29  : ISP2 (Gi0/1) .25       <-> pfSense-Slave  (em0) .26  [WAN2 primaire]
+  172.16.0.32/29  : pfSense-Master (em1) .33 <-> pfSense-Slave (em1) .34 [CARP SYNC]
+
+2.3 Liens routés Distribution <-> pfSense / Cœur (bloc 10.0.0.0/29 - OSPF 10 Area 0)
+  10.0.0.0/29     : Distribution-1 (Gi0/2) .1  <-> pfSense-Slave  (em4) .2
+  10.0.0.8/29     : Distribution-1 (Gi0/0) .9  <-> pfSense-Master (em3) .10
+  10.0.0.16/29    : Distribution-2 (Gi0/2) .17 <-> pfSense-Master (em4) .18
+  10.0.0.24/29    : Distribution-1 (Gi0/1) .25 <-> Distribution-2 (Gi0/1) .26  [lien cœur]
+  10.0.0.32/29    : pfSense-Slave  (em3) .33   <-> Distribution-2 (Gi0/0) .34
+
+2.4 SVI / VRRP inter-VLAN
+  Distribution-1 (SVI id .253) :
+    SVI10 : 192.168.10.253/24
+    SVI20 : 192.168.20.253/24
+    SVI30 : 192.168.30.253/24
+    SVI40 : 192.168.40.253/24
+    SVI50 : 192.168.50.253/24
+    VRRP10 Vlan10 Pr:150 -> 192.168.10.254/24  (Master)
+    VRRP20 Vlan20 Pr:150 -> 192.168.20.254/24  (Master)
+    VRRP50 Vlan50 Pr:150 -> 192.168.50.254/24  (Master)
+    VRRP30 Vlan30 Pr:100                       (Backup)
+    VRRP40 Vlan40 Pr:100                       (Backup)
+
+  Distribution-2 (SVI id .252) :
+    SVI10 : 192.168.10.252/24
+    SVI20 : 192.168.20.252/24
+    SVI30 : 192.168.30.252/24
+    SVI40 : 192.168.40.252/24
+    SVI50 : 192.168.50.252/24
+    VRRP30 Vlan30 Pr:150 -> 192.168.30.254/24  (Master)
+    VRRP40 Vlan40 Pr:150 -> 192.168.40.254/24  (Master)
+    VRRP10 Vlan10 Pr:100                       (Backup)
+    VRRP20 Vlan20 Pr:100                       (Backup)
+    VRRP50 Vlan50 Pr:100                       (Backup)
+
+2.5 Adressage des postes et serveurs (LAN)
+  VLAN 10 - Servers (192.168.10.0/24) :
+    ADDS+DNS        : 192.168.10.10
+    Tomcat+Mysql    : 192.168.10.20
+    Test-Ping       : 192.168.10.30
+    trueNAS         : 192.168.10.100
+    Server-Web      : 192.168.10.200
+
+  VLAN 20 - Production (192.168.20.0/24) :
+    PC2             : 192.168.20.20
+
+  VLAN 30 - Sales (192.168.30.0/24) :
+    PC3             : 192.168.30.20
+
+  VLAN 40 - Direction (192.168.40.0/24) :
+    PC4             : 192.168.40.30
+
+  VLAN 50 - Admin (192.168.50.0/24) :
+    PC-ADMIN        : 192.168.50.20
+    PC1             : 192.168.50.30
+
+2.6 Accès distant
+  Tunnel OpenVPN (Client1OpenVPN) : 10.10.10.0/24
+
+--------------------------------------------------------------------
+NOTE
+--------------------------------------------------------------------
+La matrice de liaisons (section 1) est extraite directement et de
+façon fiable des données topologiques du fichier .gns3.
+Le plan d'adressage (section 2.2 et 2.3, liens point-à-point /29) a
+été reconstitué à partir des étiquettes visibles sur le schéma
+(zones se chevauchant dans le fichier source) ; il est cohérent et
+logique mais mérite d'être vérifié rapidement face aux configurations
+réelles des interfaces pfSense/Distribution avant remise finale.
+Les adresses VLAN, SVI/VRRP et postes (2.1, 2.4, 2.5, 2.6) sont
+reprises telles quelles depuis les annotations du schéma.
